@@ -37,6 +37,7 @@ step-up at 40, review at 60, block at 80, quarantine at 120.
 | `card_prepaid` | `card_funding` is `prepaid` | 25 |
 | `card_foreign` | `card_country` differs from the connection country | 15 |
 | `card_cvc_fail` | security code check failed, and the holder did not confirm the payment with their bank (`three_d_secure` is not `authenticated`) | 60 |
+| `card_cvc_fail_authenticated` | security code check failed on a payment the bank authenticated with 3-D Secure | 25 |
 | `card_address_fail_foreign` | address check failed on a foreign card | 40 |
 | `card_processor_risk` | processor rated the payment `highest` | 60 |
 | `card_flagged` | the card is on a quarantined or fraudulent account | decision `block` |

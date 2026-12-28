@@ -12,7 +12,8 @@
 #
 # "Never seen on this account" says nothing about an account opened today: the
 # person signs up on the phone, then signs in on the computer or through
-# another network. The two new-device rules start once it is a day old.
+# another network. The two new-device rules start a day after a sign-up
+# openfraud saw; with no sign-up on record they always run.
 
 [lists.vpn_ips]
 kind = "ip"
@@ -84,13 +85,17 @@ reason = "Three failed challenges on this account within an hour"
 
 [[workflows.account_takeover.rules]]
 id = "ato_new_device_and_country"
-when = 'event.type == "session.login" && session.new_device && session.new_country && actor.age >= 86400'
+when = '''
+event.type == "session.login" && session.new_device && session.new_country
+  && !(since("account.created") >= 0 && since("account.created") < 86400)'''
 score = 40
 reason = "A login from a device and a country never seen on this account"
 
 [[workflows.account_takeover.rules]]
 id = "ato_new_device_and_network"
-when = 'event.type == "session.login" && session.new_device && session.new_asn && actor.age >= 86400'
+when = '''
+event.type == "session.login" && session.new_device && session.new_asn
+  && !(since("account.created") >= 0 && since("account.created") < 86400)'''
 score = 30
 reason = "A login from a device and a network operator never seen on this account"
 

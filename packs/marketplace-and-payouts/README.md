@@ -20,7 +20,9 @@ store as `tenant_id` and the seller as `actor_id`.
 
 The account a seller is paid on (a Stripe connected account, for example) is a
 `payout.account_updated` event, sent when it opens and each time it changes,
-with the store as `tenant_id` and its owner as `owner_id`.
+with the store as `tenant_id` and its owner as `owner_id`. When the bank account
+of an open seller account changes, send `payout.destination_changed` as well:
+`payout_destination_recent` and the account takeover rules read that one.
 
 ## Events it needs
 
@@ -40,7 +42,7 @@ Send an early event for each new store (for example `resource.created`).
 
 All rules ship in `mode = "shadow"`.
 
-### Workflow `market_onboarding` (on `payout.account_updated`)
+### Workflow `market_onboarding` (on `payout.account_updated`, `payout.destination_changed`)
 
 Bands: review at 40, hold at 60, block at 100.
 

@@ -5,7 +5,7 @@
 # until the owner confirms them. A login through a known VPN is not travel.
 # enforce
 # list: vpn_ips 192.0.2.0/24
-{"event": {"id": "at-1", "type": "session.login", "at": "2026-10-19T08:00:00Z", "actor_id": "own_1", "actor_created_at": "2026-06-01T08:00:00Z", "ip": "198.51.100.20", "device": "dev_home", "country": "BE"}, "expect": {"decision": "allow"}}
+{"event": {"id": "at-1", "type": "session.login", "at": "2026-10-19T08:00:00Z", "actor_id": "own_1", "ip": "198.51.100.20", "device": "dev_home", "country": "BE"}, "expect": {"decision": "allow"}}
 {"event": {"id": "at-2", "type": "session.login", "at": "2026-10-19T09:00:00Z", "actor_id": "own_1", "ip": "198.51.100.20", "device": "dev_home", "country": "BE"}, "expect": {"decision": "allow", "not_rules": ["ato_new_device_and_country", "ato_impossible_travel"]}}
 {"event": {"id": "at-3", "type": "session.login", "at": "2026-10-19T11:00:00Z", "actor_id": "own_1", "ip": "203.0.113.9", "device": "dev_new", "country": "US"}, "expect": {"decision": "hold", "status": "normal", "rules": ["ato_new_device_and_country", "ato_impossible_travel"], "actions": ["hold", "revoke_sessions"]}}
 {"event": {"id": "at-4", "type": "session.password_reset", "at": "2026-10-19T11:05:00Z", "actor_id": "own_1", "ip": "203.0.113.9", "device": "dev_new", "country": "US"}, "expect": {"decision": "allow"}}

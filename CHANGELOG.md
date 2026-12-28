@@ -16,12 +16,13 @@
   `payout.account_updated` event with `merchant_risk`. A charge now carries
   `three_d_secure`.
 - **Fewer false alarms at sign-up**: `ato_new_device_and_country` and
-  `ato_new_device_and_network` wait until the account is a day old. Signing up on
-  the phone and signing in on the computer a minute later held the account and
-  ended its sessions.
-- **Fewer false alarms at checkout**: `card_cvc_fail` no longer counts a mistyped
-  security code on a payment the holder confirmed with 3-D Secure
-  (`attrs.three_d_secure = "authenticated"`). The rule's logic changed, so a
+  `ato_new_device_and_network` stay quiet for a day after a sign-up openfraud
+  saw. Signing up on the phone and signing in on the computer a minute later held
+  the account and ended its sessions. With no sign-up on record they always run.
+- **Fewer false alarms at checkout**: a mistyped security code on a payment the
+  bank authenticated with 3-D Secure (`attrs.three_d_secure = "authenticated"`)
+  scores 25 (`card_cvc_fail_authenticated`) instead of the 60 of `card_cvc_fail`:
+  it counts with another signal, not alone. The rule's logic changed, so a
   promotion given before has to be given again when `[safety] require_replay`
   is on.
 

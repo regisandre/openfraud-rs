@@ -5,7 +5,7 @@
 # times: the third failure holds the account's sensitive actions and ends
 # its sessions.
 # enforce
-{"event": {"id": "ch-1", "type": "session.login", "at": "2026-10-19T08:00:00Z", "actor_id": "own_2", "actor_created_at": "2026-06-01T08:00:00Z", "ip": "198.51.100.20", "device": "dev_home", "country": "BE"}, "expect": {"decision": "allow"}}
+{"event": {"id": "ch-1", "type": "session.login", "at": "2026-10-19T08:00:00Z", "actor_id": "own_2", "ip": "198.51.100.20", "device": "dev_home", "country": "BE"}, "expect": {"decision": "allow"}}
 {"event": {"id": "ch-2", "type": "session.login", "at": "2026-10-19T09:00:00Z", "actor_id": "own_2", "ip": "198.51.100.21", "device": "dev_laptop", "country": "FR"}, "expect": {"decision": "step_up", "rules": ["ato_new_device_and_country"]}}
 {"event": {"id": "ch-3", "type": "challenge.requested", "at": "2026-10-19T09:00:05Z", "actor_id": "own_2", "device": "dev_laptop", "attrs": {"method": "email", "trigger_event": "ch-2"}}, "expect": {"decision": "allow"}}
 {"event": {"id": "ch-4", "type": "challenge.succeeded", "at": "2026-10-19T09:01:00Z", "actor_id": "own_2", "device": "dev_laptop", "attrs": {"method": "email", "trigger_event": "ch-2"}}, "expect": {"decision": "allow", "rules": ["challenge_trusts_device"]}}

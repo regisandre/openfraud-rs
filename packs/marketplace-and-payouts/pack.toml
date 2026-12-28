@@ -52,7 +52,7 @@ distinct = "actor"
 window = "30d"
 
 [counters.market_owners_per_destination_365d]
-events = ["payout.account_updated"]
+events = ["payout.account_updated", "payout.destination_changed"]
 by = "payout_destination"
 distinct = "owner"
 window = "365d"
@@ -60,7 +60,7 @@ description = "Different owners paid on the same bank account"
 
 [workflows.market_onboarding]
 description = "The account a seller is paid on: rated as fraud by the processor, or opened under someone else's name"
-events = ["payout.account_updated"]
+events = ["payout.account_updated", "payout.destination_changed"]
 mode = "shadow"
 review_at = 40
 hold_at = 60
