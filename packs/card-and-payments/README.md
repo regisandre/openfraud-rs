@@ -1,5 +1,5 @@
 > Status: shipped in shadow mode, opt-in
-> Last checked: 2026-10-29
+> Last checked: 2026-12-28
 
 # card-and-payments
 
@@ -14,7 +14,7 @@ refund-then-rebuy loops, disputes and early fraud warnings.
 
 | Event | Attrs read |
 |---|---|
-| `payment.method_added`, `payment.attempted`, `payment.succeeded`, `payment.failed` | `attrs.card_fingerprint` (hashed and linked), `attrs.amount` in minor units, `attrs.card_funding` (`prepaid`...), `attrs.card_country`, `attrs.cvc_check` (`fail`), `attrs.address_check` (`fail`), `attrs.risk_level` (`highest`), `attrs.webdriver`, plus `ip`, `device`, `user_agent` and `country` |
+| `payment.method_added`, `payment.attempted`, `payment.succeeded`, `payment.failed` | `attrs.card_fingerprint` (hashed and linked), `attrs.amount` in minor units, `attrs.card_funding` (`prepaid`...), `attrs.card_country`, `attrs.cvc_check` (`fail`), `attrs.address_check` (`fail`), `attrs.three_d_secure` (`authenticated`), `attrs.risk_level` (`highest`), `attrs.webdriver`, plus `ip`, `device`, `user_agent` and `country` |
 | `payment.refunded` | `attrs.card_fingerprint` |
 | `payment.disputed` | none (counted per actor) |
 | `payment.fraud_warning` | none |
@@ -36,7 +36,7 @@ step-up at 40, review at 60, block at 80, quarantine at 120.
 | `card_small_attempts` | more than 5 authorizations of 200 or less (minor units) from one IP in an hour | 40 |
 | `card_prepaid` | `card_funding` is `prepaid` | 25 |
 | `card_foreign` | `card_country` differs from the connection country | 15 |
-| `card_cvc_fail` | security code check failed | 60 |
+| `card_cvc_fail` | security code check failed, and the holder did not confirm the payment with their bank (`three_d_secure` is not `authenticated`) | 60 |
 | `card_address_fail_foreign` | address check failed on a foreign card | 40 |
 | `card_processor_risk` | processor rated the payment `highest` | 60 |
 | `card_flagged` | the card is on a quarantined or fraudulent account | decision `block` |

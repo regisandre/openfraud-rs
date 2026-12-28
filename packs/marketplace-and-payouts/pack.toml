@@ -1,14 +1,16 @@
 [pack]
 name = "marketplace-and-payouts"
-description = "Seller exit risk, payout destination changes, buyer bulk buys across linked accounts, seller refund and dispute rates"
+description = "Seller onboarding, seller exit risk, payout destination changes, buyer bulk buys across linked accounts, seller refund and dispute rates"
 needs = [
-  "payout.requested", "payout.destination_changed", "payment.succeeded", "payment.refunded",
+  "payout.account_updated", "payout.requested", "payout.destination_changed", "payment.succeeded", "payment.refunded",
   "payment.disputed", "payment.promo_redeemed",
 ]
 
 # The seller is the tenant (a store), its owner the seller's account. A sale
 # is a payment.succeeded event with the seller as tenant_id and the buyer as
 # actor_id; a payout is a payout.requested event with the seller as tenant.
+# The account a seller is paid on (a Stripe connected account, for example) is
+# a payout.account_updated event, sent when it opens and each time it changes.
 
 [counters.market_sales_amount_per_tenant_1d]
 events = ["payment.succeeded"]
@@ -48,6 +50,46 @@ events = ["payment.promo_redeemed"]
 by = "cluster"
 distinct = "actor"
 window = "30d"
+
+[counters.market_owners_per_destination_365d]
+events = ["payout.account_updated"]
+by = "payout_destination"
+distinct = "owner"
+window = "365d"
+description = "Different owners paid on the same bank account"
+
+[workflows.market_onboarding]
+description = "The account a seller is paid on: rated as fraud by the processor, or opened under someone else's name"
+events = ["payout.account_updated"]
+mode = "shadow"
+review_at = 40
+hold_at = 60
+block_at = 100
+
+[[workflows.market_onboarding.rules]]
+id = "seller_processor_highest"
+when = 'has(event.attrs.merchant_risk) && event.attrs.merchant_risk == "highest"'
+score = 100
+reason = "The payment processor is nearly certain this seller account is fraudulent"
+
+[[workflows.market_onboarding.rules]]
+id = "seller_processor_elevated"
+when = 'has(event.attrs.merchant_risk) && event.attrs.merchant_risk == "elevated"'
+score = 60
+reason = "The payment processor rates this seller account as more likely fraudulent than not"
+
+[[workflows.market_onboarding.rules]]
+id = "seller_many_identities"
+when = "has(event.attrs.owner_identities) && event.attrs.owner_identities > 1"
+score = 45
+reason = "One owner opened seller accounts under different people's names"
+
+# Owners, not stores: one person with two stores on one bank account is normal.
+[[workflows.market_onboarding.rules]]
+id = "seller_shared_destination"
+when = "counters.market_owners_per_destination_365d > 1"
+score = 45
+reason = "Another owner is paid on the same bank account"
 
 [workflows.market_payout]
 description = "Money out of a store: hold it while the risk is high, with the reason"

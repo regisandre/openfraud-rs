@@ -1,7 +1,29 @@
 # Changelog
 
 > Status: maintained with every release.
-> Last checked: 2026-10-29
+> Last checked: 2026-12-28
+
+## 0.15.0 - 2026-12-28
+
+- **Seller accounts opened to defraud**: a new event, `payout.account_updated`,
+  and a new workflow in the `marketplace-and-payouts` pack, `market_onboarding`
+  (in shadow, like every pack rule): the payment processor's fraud rating of the
+  account, several people's names under one owner, and one bank account paying
+  different owners. One owner with two stores on one bank account is not a
+  signal.
+- **Stripe module**: the fraud rating of a connected account
+  (`v2.signals.account_signal.fraudulent_merchant_ready`) becomes a
+  `payout.account_updated` event with `merchant_risk`. A charge now carries
+  `three_d_secure`.
+- **Fewer false alarms at sign-up**: `ato_new_device_and_country` and
+  `ato_new_device_and_network` wait until the account is a day old. Signing up on
+  the phone and signing in on the computer a minute later held the account and
+  ended its sessions.
+- **Fewer false alarms at checkout**: `card_cvc_fail` no longer counts a mistyped
+  security code on a payment the holder confirmed with 3-D Secure
+  (`attrs.three_d_secure = "authenticated"`). The rule's logic changed, so a
+  promotion given before has to be given again when `[safety] require_replay`
+  is on.
 
 ## 0.14.1 - 2026-11-02
 

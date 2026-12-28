@@ -11,7 +11,7 @@
 # network: 192.0.2.0 192.0.2.255 64502 NL TOR-RELAYS
 # list: tor_exits 192.0.2.66
 # list: datacenter_ips 203.0.113.0/24
-{"event": {"id": "nw-1", "type": "account.created", "at": "2026-10-19T08:00:00Z", "actor_id": "nw_user", "email": "nina@example.org", "ip": "198.51.100.5", "device": "dev_nina"}, "expect": {"decision": "allow", "not_rules": ["signup_tor_ip", "signup_hosting_ip"]}}
+{"event": {"id": "nw-1", "type": "account.created", "at": "2026-10-17T08:00:00Z", "actor_id": "nw_user", "email": "nina@example.org", "ip": "198.51.100.5", "device": "dev_nina"}, "expect": {"decision": "allow", "not_rules": ["signup_tor_ip", "signup_hosting_ip"]}}
 {"event": {"id": "nw-2", "type": "session.login", "at": "2026-10-19T09:00:00Z", "actor_id": "nw_user", "ip": "198.51.100.9", "device": "dev_nina"}, "expect": {"decision": "allow", "not_rules": ["ato_new_device_and_network"]}}
 # Same device, another operator: a phone moving from home Wi-Fi to 4G.
 {"event": {"id": "nw-3", "type": "session.login", "at": "2026-10-19T10:00:00Z", "actor_id": "nw_user", "ip": "203.0.113.40", "device": "dev_nina"}, "expect": {"decision": "allow", "not_rules": ["ato_new_device_and_network"]}}

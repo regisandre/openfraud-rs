@@ -237,7 +237,7 @@ fn ip_key(ip: IpAddr) -> String {
 
 /// The event types openfraud knows, in ten families. Attributes are free.
 /// Any other type must be declared in `[events] custom`.
-pub const VOCABULARY: [&str; 55] = [
+pub const VOCABULARY: [&str; 56] = [
     // account: the life of an account
     "account.created",
     "account.updated",
@@ -290,6 +290,7 @@ pub const VOCABULARY: [&str; 55] = [
     "message.complained",
     "message.otp_requested",
     // payout: money out
+    "payout.account_updated",
     "payout.destination_changed",
     "payout.requested",
     "payout.sent",

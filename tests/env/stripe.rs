@@ -74,7 +74,7 @@ fn a_stripe_object_becomes_an_openfraud_event() {
     let charge = json!({"id": "evt_ch", "type": "charge.failed", "created": 3_000, "data": {"object": {
         "id": "ch_1", "object": "charge", "customer": null, "amount": 100, "currency": "eur", "metadata": {},
         "failure_code": "card_declined", "outcome": {"risk_level": "elevated", "reason": null},
-        "payment_method_details": {"card": {"fingerprint": "fp_t", "country": "US", "funding": "prepaid", "checks": {"cvc_check": "fail"}}}
+        "payment_method_details": {"card": {"fingerprint": "fp_t", "country": "US", "funding": "prepaid", "checks": {"cvc_check": "fail"}, "three_d_secure": {"result": "authenticated"}}}
     }}});
     let paid_zero = json!({"id": "evt_inv0", "type": "invoice.paid", "created": 4_000, "data": {"object": {"object": "invoice", "customer": "cus_1", "amount_paid": 0, "currency": "eur"}}});
     let paid = json!({"id": "evt_inv", "type": "invoice.paid", "created": 5_000, "data": {"object": {"object": "invoice", "customer": "cus_1", "amount_paid": 2900, "currency": "eur"}}});
@@ -102,7 +102,7 @@ fn a_stripe_object_becomes_an_openfraud_event() {
             charge,
             Some("payment.failed"),
             None,
-            json!({"amount": 100, "card_fingerprint": "fp_t", "card_funding": "prepaid", "cvc_check": "fail", "decline_code": "card_declined", "risk_level": "elevated"}),
+            json!({"amount": 100, "card_fingerprint": "fp_t", "card_funding": "prepaid", "cvc_check": "fail", "decline_code": "card_declined", "risk_level": "elevated", "three_d_secure": "authenticated"}),
         ),
         ("a zero invoice is not a payment", paid_zero, None, None, json!({})),
         (
@@ -165,15 +165,25 @@ fn module(api: &str, actions: bool) -> StripeModule {
 async fn a_signed_stripe_webhook_is_decided_and_links_the_customer() {
     let dir = std::env::temp_dir().join(format!("openfraud-stripe-{}", openfraud::event::random_hex(4)));
     std::fs::create_dir_all(&dir).unwrap();
-    let config = Config::parse("[stripe]\nenabled = true\n", Path::new(".")).unwrap();
+    let config = Config::parse("packs = [\"marketplace-and-payouts\"]\n[stripe]\nenabled = true\n", Path::new(".")).unwrap();
     let engine = Engine::open(config, b"stripe-test-key-stripe-test-key!".to_vec(), None).unwrap();
     let keys = LiveKeys::load(KeySet::default(), &dir.join("state.toml")).unwrap();
     let mut app = App::new(engine, keys, dir.join("openfraud.toml"));
     // The trial's card is fetched from Stripe.
-    let (api, rx) = support::serve(vec![(
-        200,
-        json!({"id": "pm_9", "customer": "cus_1", "card": {"fingerprint": "fp_9", "country": "BE", "funding": "credit"}}).to_string(),
-    )]);
+    let (api, rx) = support::serve(vec![
+        (
+            200,
+            json!({"id": "pm_9", "customer": "cus_1", "card": {"fingerprint": "fp_9", "country": "BE", "funding": "credit"}}).to_string(),
+        ),
+        (
+            200,
+            json!({"id": "acctsig_1", "type": "fraudulent_merchant", "account_details": {"account": "acct_1"},
+                "fraudulent_merchant": {"risk_level": "elevated"}})
+            .to_string(),
+        ),
+        (200, json!({"id": "acct_1", "metadata": {"user_id": "seller_1"}}).to_string()),
+        (500, json!({"error": {"message": "boom"}}).to_string()),
+    ]);
     app.modules.stripe = Some(Arc::new(module(&api, false)));
     let router = api_router(Arc::new(app));
 
@@ -212,6 +222,29 @@ async fn a_signed_stripe_webhook_is_decided_and_links_the_customer() {
         ("GET", "/v1/payment_methods/pm_9")
     );
     assert_eq!(fetched.header("authorization"), "Bearer sk_test_123");
+
+    // A connected account's fraud rating: the notification carries an id only,
+    // so the rating and the account's owner are fetched.
+    let ready = json!({"id": "evt_4", "object": "v2.core.event", "type": "v2.signals.account_signal.fraudulent_merchant_ready",
+        "created": "2026-10-19T08:00:00.000Z", "related_object": {"id": "acctsig_1", "type": "v2.signals.account_signal"}})
+    .to_string();
+    let (status, v) = post(ready.clone(), stripe_sig(SECRET, now, &ready)).await;
+    assert_eq!((status, v["type"].as_str()), (200, Some("payout.account_updated")), "{v}");
+    assert_eq!(v["actor"]["id"], "seller_1", "the account's metadata names its owner: {v}");
+    assert!(
+        v.to_string().contains("seller_processor_elevated"),
+        "the rating reaches the rules: {v}"
+    );
+    let signal = rx.recv().unwrap();
+    assert_eq!(signal.path, "/v2/signals/account_signals/acctsig_1");
+    assert!(
+        signal.header("stripe-version").ends_with(".preview"),
+        "the signals API is a preview"
+    );
+    assert_eq!(rx.recv().unwrap().path, "/v1/accounts/acct_1");
+    let again = ready.replace("evt_4", "evt_5");
+    let (status, _) = post(again.clone(), stripe_sig(SECRET, now, &again)).await;
+    assert!(status >= 500, "a rating that cannot be fetched is asked for again: {status}");
 
     let ignored = json!({"id": "evt_3", "type": "product.created", "created": now, "data": {"object": {}}}).to_string();
     let (status, v) = post(ignored.clone(), stripe_sig(SECRET, now, &ignored)).await;

@@ -128,9 +128,11 @@ reason = "The card country is not the country the account connects from"
 
 [[workflows.card_payments.rules]]
 id = "card_cvc_fail"
-when = 'has(event.attrs.cvc_check) && event.attrs.cvc_check == "fail"'
+when = '''
+has(event.attrs.cvc_check) && event.attrs.cvc_check == "fail"
+  && !(has(event.attrs.three_d_secure) && event.attrs.three_d_secure == "authenticated")'''
 score = 60
-reason = "The card security code check failed"
+reason = "The card security code check failed, and the holder did not confirm the payment with their bank"
 
 [[workflows.card_payments.rules]]
 id = "card_address_fail_foreign"
