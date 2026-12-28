@@ -153,8 +153,8 @@ pub async fn get_rules(Extract(app): Extract<Shared>) -> Answer {
                 "reason": r.reason, "decision": r.decision, "score": r.score, "actions": r.actions,
                 "may_act": approvals.get(&r.id).copied().unwrap_or(false), "enabled": r.enabled && w.enabled,
                 "fired_30d": fired, "actors_30d": actors.len(), "fraud": fraud, "legit": legit, "false_positive": fp,
-                "precision": (labelled > 0).then(|| fraud as f64 / labelled as f64),
-                "recall": (all_fraud > 0).then(|| fraud as f64 / all_fraud as f64),
+                "precision": (labelled > 0).then_some(fraud as f64 / labelled as f64),
+                "recall": (all_fraud > 0).then_some(fraud as f64 / all_fraud as f64),
             }));
         }
     }

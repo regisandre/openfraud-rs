@@ -1,5 +1,5 @@
 > Status: shipped in 0.1, matches core/account-takeover.toml and src/engine.rs
-> Last checked: 2026-10-29 (0.11.0: attempts never act on the account they match)
+> Last checked: 2026-12-28 (0.15.0: the new-device rules wait a day after a sign-up)
 
 # Account takeover (core)
 
@@ -52,8 +52,8 @@ Thresholds: `step_up_at = 30`, `hold_at = 60`, capped at `hold`.
 
 | Rule | Fires when | Score |
 |---|---|---|
-| `ato_new_device_and_country` | a `session.login` from a device and a country never seen on the account | 40 |
-| `ato_new_device_and_network` | a `session.login` from a device and a network operator never seen on the account | 30 |
+| `ato_new_device_and_country` | a `session.login` from a device and a country never seen on the account, not within a day of its sign-up | 40 |
+| `ato_new_device_and_network` | a `session.login` from a device and a network operator never seen on the account, not within a day of its sign-up | 30 |
 | `ato_tor_login` | a `session.login` from a Tor exit (`tor_exits`) | 30 |
 | `ato_automated_login` | a `session.login` or `session.login_failed` sent by an automated browser or an HTTP library (`event.agent`) | 30 |
 | `ato_dormant_return` | a `session.login` after 180 days without any event, from a new device | 30 |
@@ -71,6 +71,12 @@ Thresholds: `step_up_at = 30`, `hold_at = 60`, capped at `hold`.
 `ato_automated_login`, `ato_replayed_device_token` and `ato_spoofed_device`
 count towards the `bot` score of the answer, the others towards
 `account_takeover` ([signals.md](signals.md)).
+
+An account opened today has no habits to compare with: people sign up on a
+phone, then sign in on a computer or through another network a minute later.
+That is why the two new-device rules stay quiet for a day after an
+`account.created` event. An account whose sign-up openfraud never saw gets no
+such day: the rules run on it from the start.
 
 ## Trusted devices and challenges
 

@@ -1,0 +1,23 @@
+# Sellers opening the account they are paid on, with the
+# marketplace-and-payouts pack acting. One person opens two stores a month
+# apart under two different names; the payment processor rates the first
+# account as likely fraud before any sale. A third store is rated near certain.
+# Two strangers' stores are paid on one bank account. Honest sellers go
+# through: one owner with two stores on one bank account, and a seller the
+# processor has not rated.
+# packs: marketplace-and-payouts
+# enforce
+# Two names under one owner, one account rated by the processor
+{"event": {"id": "onb-1", "type": "payout.account_updated", "at": "2026-10-01T09:00:00Z", "actor_id": "two_names", "tenant_id": "store_a", "owner_id": "two_names", "ip": "198.18.7.1", "country": "US", "attrs": {"payout_destination": "IBAN-EX-0100", "owner_identities": 1, "merchant_risk": "unknown"}}, "expect": {"decision": "allow", "not_rules": ["seller_many_identities", "seller_processor_elevated"]}}
+{"event": {"id": "onb-2", "type": "payout.account_updated", "at": "2026-10-01T09:05:00Z", "actor_id": "two_names", "tenant_id": "store_a", "owner_id": "two_names", "ip": "198.18.7.1", "country": "US", "attrs": {"payout_destination": "IBAN-EX-0100", "owner_identities": 1, "merchant_risk": "elevated"}}, "expect": {"decision": "hold", "rules": ["seller_processor_elevated"]}}
+{"event": {"id": "onb-3", "type": "payout.account_updated", "at": "2026-10-25T09:00:00Z", "actor_id": "two_names", "tenant_id": "store_b", "owner_id": "two_names", "ip": "198.18.7.1", "country": "US", "attrs": {"payout_destination": "IBAN-EX-0100", "owner_identities": 2}}, "expect": {"decision": "review", "rules": ["seller_many_identities"], "not_rules": ["seller_shared_destination"]}}
+# The processor is nearly certain
+{"event": {"id": "onb-4", "type": "payout.account_updated", "at": "2026-10-19T09:00:00Z", "actor_id": "sel_top", "tenant_id": "store_c", "owner_id": "sel_top", "ip": "198.18.8.1", "country": "US", "attrs": {"payout_destination": "IBAN-EX-0101", "merchant_risk": "highest"}}, "expect": {"decision": "block", "rules": ["seller_processor_highest"], "not_rules": ["seller_processor_elevated"]}}
+# Two owners paid on one bank account
+{"event": {"id": "onb-5", "type": "payout.account_updated", "at": "2026-10-19T10:00:00Z", "actor_id": "own_x", "tenant_id": "store_x", "owner_id": "own_x", "ip": "198.18.9.1", "country": "BE", "attrs": {"payout_destination": "IBAN-EX-0102"}}, "expect": {"decision": "allow"}}
+{"event": {"id": "onb-6", "type": "payout.account_updated", "at": "2026-10-20T10:00:00Z", "actor_id": "own_y", "tenant_id": "store_y", "owner_id": "own_y", "ip": "198.18.10.1", "country": "BE", "attrs": {"payout_destination": "IBAN-EX-0102"}}, "expect": {"decision": "review", "rules": ["seller_shared_destination"]}}
+# The same, reached by changing the bank later instead of at the opening
+{"event": {"id": "onb-6b", "type": "payout.destination_changed", "at": "2026-10-21T10:00:00Z", "actor_id": "own_z", "tenant_id": "store_z", "owner_id": "own_z", "ip": "198.18.11.1", "country": "BE", "attrs": {"payout_destination": "IBAN-EX-0102"}}, "expect": {"decision": "review", "rules": ["seller_shared_destination"]}}
+# Control: one owner, two stores, one bank account, one name, rated normal
+{"event": {"id": "onb-7", "type": "payout.account_updated", "at": "2026-10-19T11:00:00Z", "actor_id": "own_ok", "tenant_id": "store_ok1", "owner_id": "own_ok", "ip": "203.0.113.70", "country": "BE", "attrs": {"payout_destination": "IBAN-EX-0103", "owner_identities": 1, "merchant_risk": "normal"}}, "expect": {"decision": "allow"}}
+{"event": {"id": "onb-8", "type": "payout.account_updated", "at": "2026-10-20T11:00:00Z", "actor_id": "own_ok", "tenant_id": "store_ok2", "owner_id": "own_ok", "ip": "203.0.113.70", "country": "BE", "attrs": {"payout_destination": "IBAN-EX-0103", "owner_identities": 1, "merchant_risk": "normal"}}, "expect": {"decision": "allow", "not_rules": ["seller_shared_destination", "seller_many_identities"]}}

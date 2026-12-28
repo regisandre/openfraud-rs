@@ -22,7 +22,7 @@ Each has a README with its events, its rules and what to send.
 | `free-tier-and-trial` | sign-up farms, throwaway mailboxes, trial and promo abuse, trial cycles, upgrade-use-cancel, referrals | [README](../packs/free-tier-and-trial/README.md) |
 | `card-and-payments` | card testing, risky cards, cards of quarantined accounts, refund-rebuy loops, disputes | [README](../packs/card-and-payments/README.md) |
 | `messaging` | email, SMS and push abuse: inbox probes, poor imported lists, bounce and complaint kill switch, SMS pumping | [README](../packs/messaging/README.md) |
-| `marketplace-and-payouts` | exit scams by new sellers, payout destination hijacks, bulk-buying across linked accounts, seller refund and dispute rates | [README](../packs/marketplace-and-payouts/README.md) |
+| `marketplace-and-payouts` | seller accounts rated as fraud or opened under several names, exit scams by new sellers, payout destination hijacks, bulk-buying across linked accounts, seller refund and dispute rates | [README](../packs/marketplace-and-payouts/README.md) |
 | `api-and-compute` | leaked or resold keys, usage far above plan, free-credit farming, credential stuffing, mining-shaped jobs | [README](../packs/api-and-compute/README.md) |
 | `hosting-and-content` | phishing and impersonation pages, known-bad files, link spam, mass creation by young accounts, moderation verdicts | [README](../packs/hosting-and-content/README.md) |
 | `progressive-limits` | allowances that grow with the age of an account: creations, sends, recipients, invitations, posts, reports, follows | [README](../packs/progressive-limits/README.md) |

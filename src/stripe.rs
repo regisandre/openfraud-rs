@@ -5,7 +5,7 @@
 //! endpoint secret, five minutes of tolerance), and the objects openfraud
 //! uses become events: a card attached, a trial or a subscription, a payment
 //! that failed or succeeded, a paid invoice, a dispute, an early fraud
-//! warning. The Stripe event id is the event id, so Stripe's retries count
+//! warning, a fraud rating of a connected account. The Stripe event id is the event id, so Stripe's retries count
 //! once. The account is the object's `metadata.<user_metadata_key>`, or the
 //! account a Stripe customer was linked to by an earlier event.
 //!
@@ -36,6 +36,8 @@ use subtle::ConstantTimeEq;
 pub const TOLERANCE_SECS: u64 = 300;
 /// The external id system for Stripe customers.
 pub const CUSTOMER: &str = "stripe_customer";
+/// Stripe serves the account signals only under a preview version.
+const SIGNALS_VERSION: &str = "2026-12-16.preview";
 
 /// Checks a `Stripe-Signature` header: `t=<unix>,v1=<hex>[,v1=...][,v0=...]`.
 pub fn verify_signature(secret: &str, header: &str, body: &[u8], now: u64) -> Result<()> {
@@ -75,6 +77,8 @@ pub struct Mapped {
     pub fetch_payment_method: Option<String>,
     /// A charge whose account the event lacks (a dispute, a fraud warning).
     pub fetch_charge: Option<String>,
+    /// The rating of a connected account: the event names it, no more.
+    pub fetch_account_signal: Option<String>,
 }
 
 fn text(v: &Value) -> Option<String> {
@@ -102,6 +106,9 @@ fn card_attrs(card: &Value, attrs: &mut Map<String, Value>) {
     if card.get("wallet").is_some_and(|w| !w.is_null()) {
         attrs.insert("wallet".into(), json!(true));
     }
+    if let Some(v) = text(&card["three_d_secure"]["result"]) {
+        attrs.insert("three_d_secure".into(), json!(v));
+    }
 }
 
 /// Turns a Stripe event into an openfraud event, or `None` for the types
@@ -116,6 +123,7 @@ pub fn map_event(stripe: &Value, user_key: &str, lookup: &dyn Fn(&str) -> Option
     }
     let mut fetch_payment_method = None;
     let mut fetch_charge = None;
+    let mut fetch_account_signal = None;
     let kind = match stripe["type"].as_str()? {
         "payment_method.attached" => {
             card_attrs(&object["card"], &mut attrs);
@@ -188,6 +196,10 @@ pub fn map_event(stripe: &Value, user_key: &str, lookup: &dyn Fn(&str) -> Option
             fetch_charge = text(&object["charge"]);
             "payment.fraud_warning"
         }
+        "v2.signals.account_signal.fraudulent_merchant_ready" => {
+            fetch_account_signal = Some(text(&stripe["related_object"]["id"])?);
+            "payout.account_updated"
+        }
         _ => return None,
     };
     if let Some(charge) = &fetch_charge {
@@ -205,6 +217,7 @@ pub fn map_event(stripe: &Value, user_key: &str, lookup: &dyn Fn(&str) -> Option
         customer,
         fetch_payment_method,
         fetch_charge,
+        fetch_account_signal,
     })
 }
 
@@ -261,6 +274,11 @@ impl StripeModule {
         let agent = agent(20_000);
         let auth = format!("Bearer {key}");
         let result = match method {
+            "GET" if path.starts_with("/v2/signals/") => agent
+                .get(&url)
+                .header("authorization", &auth)
+                .header("stripe-version", SIGNALS_VERSION)
+                .call(),
             "GET" => agent.get(&url).header("authorization", &auth).call(),
             "DELETE" => agent.delete(&url).header("authorization", &auth).call(),
             _ => agent
@@ -280,6 +298,20 @@ impl StripeModule {
     fn cards(&self, customer: &str) -> Result<Vec<Value>> {
         let list = self.call("GET", &format!("/v1/customers/{customer}/payment_methods?type=card&limit=100"), "")?;
         Ok(list["data"].as_array().cloned().unwrap_or_default())
+    }
+
+    /// The rating of a connected account and the actor that owns it: the
+    /// attributes of the event, and the account's `metadata.<user_key>`.
+    fn account_rating(&self, signal: &str, user_key: &str) -> Result<(Map<String, Value>, Option<String>)> {
+        let signal = self.call("GET", &format!("/v2/signals/account_signals/{signal}"), "")?;
+        let account = text(&signal["account_details"]["account"]).context("the account signal names no account")?;
+        let mut attrs = Map::new();
+        if let Some(level) = text(&signal["fraudulent_merchant"]["risk_level"]) {
+            attrs.insert("merchant_risk".into(), json!(level));
+        }
+        let owner = text(&self.call("GET", &format!("/v1/accounts/{account}"), "")?["metadata"][user_key]);
+        attrs.insert("stripe_account".into(), json!(account));
+        Ok((attrs, owner))
     }
 
     fn run(&self, action: &str, customer: &str) -> Result<()> {
@@ -369,6 +401,17 @@ async fn webhook(Extract(app): Extract<Shared>, headers: HeaderMap, body: Bytes)
         let Some(mut mapped) = map_event(&stripe, &user_key, &lookup) else {
             return Ok(json!({"received": true, "ignored": true}));
         };
+        // The rating is the event: without it there is nothing to decide, so a
+        // failed call is an error and Stripe sends the notification again.
+        if let Some(signal) = mapped.fetch_account_signal.take() {
+            if module.api_key.is_none() {
+                tracing::warn!("a connected account's rating needs the Stripe API key: ignored");
+                return Ok(json!({"received": true, "ignored": true}));
+            }
+            let (attrs, owner) = module.account_rating(&signal, &user_key)?;
+            mapped.event.attrs = Some(Value::Object(attrs));
+            mapped.event.actor_id = owner;
+        }
         // What the event lacks, fetched from Stripe when an API key is set.
         if module.api_key.is_some() {
             if let Some(pm) = mapped.fetch_payment_method.take() {

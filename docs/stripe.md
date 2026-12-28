@@ -1,5 +1,5 @@
 > Status: shipped in 0.1, optional and off by default; matches src/stripe.rs
-> Last checked: 2026-10-19
+> Last checked: 2026-12-28 (0.15.0: fraud ratings of connected accounts)
 
 # The Stripe module
 
@@ -57,19 +57,43 @@ the API private ([deploy.md](deploy.md)).
 
 | Stripe event | openfraud event | Attributes |
 |---|---|---|
-| `payment_method.attached` | `payment.method_added` | `card_fingerprint`, `card_country`, `card_funding`, `card_brand`, `cvc_check`, `address_check`, `wallet`, `billing_email` |
+| `payment_method.attached` | `payment.method_added` | `card_fingerprint`, `card_country`, `card_funding`, `card_brand`, `cvc_check`, `address_check`, `wallet`, `billing_email`; `three_d_secure` on a charge |
 | `customer.subscription.created` | `subscription.trial_started` if the status is `trialing`, else `subscription.created` | `plan` (price lookup key or id), `subscription_status`; with an API key, the default payment method's card data |
 | `charge.failed` | `payment.failed` | card data, `amount`, `currency`, `decline_code`, `risk_level`, `billing_email` |
 | `charge.succeeded` | `payment.succeeded` | the same |
 | `invoice.paid` (amount paid above 0; a trial's zero invoice is skipped) | `subscription.invoice_paid` | `amount`, `currency` |
 | `charge.dispute.created` | `payment.disputed` | `amount`, `currency`, `dispute_reason`, `stripe_charge` |
 | `radar.early_fraud_warning.created` | `payment.fraud_warning` | `fraud_type`, `stripe_charge` |
+| `v2.signals.account_signal.fraudulent_merchant_ready` | `payout.account_updated` | `merchant_risk`, `stripe_account` |
 
 Every mapped event also carries `stripe_customer` when there is one. Other
 Stripe events are ignored. The event time is Stripe's `created`. Stripe does
 not give the customer's IP address or device, so rules that need them
 (card testing by IP) work on events you send yourself; send
 `payment.attempted` from your checkout for those.
+
+## Fraud ratings of connected accounts
+
+For a Connect platform that bears the losses of its connected accounts, Stripe
+rates each one: the
+[fraudulent merchant signal](https://docs.stripe.com/radar/fraudulent-merchant)
+is `elevated` from a 50% probability of fraud and `highest` from 90%. The first
+rating comes minutes after the seller finishes onboarding, before any sale, and
+a new one only when Stripe's view changes. The rules of the
+[marketplace-and-payouts](../packs/marketplace-and-payouts/README.md) pack read
+it as `attrs.merchant_risk`.
+
+- The signals API is a Stripe **preview** (version `2026-12-16.preview`): create
+  the event destination with a preview API version and thin payloads, and select
+  `v2.signals.account_signal.fraudulent_merchant_ready`.
+- The notification carries an id only. The module fetches the rating
+  (`GET /v2/signals/account_signals/<id>`) and the account
+  (`GET /v1/accounts/<id>`, for its `metadata.<user_metadata_key>`: your actor
+  id), so it **needs an API key**. Without one the event is ignored; when a call
+  fails, the webhook answers 500 and Stripe sends it again.
+- The event has no `tenant_id`. If your platform already receives Stripe
+  events, send `payout.account_updated` yourself with the store as tenant, the
+  bank account's fingerprint and the rating.
 
 ## Linking customers to actors
 

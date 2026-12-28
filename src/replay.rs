@@ -121,8 +121,8 @@ pub fn replay(source: &Engine, mut candidate: Config, since: u64) -> Result<Repl
             let count = |label: &str| users.iter().filter(|u| labels.get(*u).is_some_and(|l| l == label)).count() as u64;
             let (fraud, legit, false_positive) = (count("fraud"), count("legit"), count("false_positive"));
             let labelled = fraud + legit + false_positive;
-            let precision = (labelled > 0).then(|| fraud as f64 / labelled as f64);
-            let recall = (all_fraud > 0).then(|| fraud as f64 / all_fraud as f64);
+            let precision = (labelled > 0).then_some(fraud as f64 / labelled as f64);
+            let recall = (all_fraud > 0).then_some(fraud as f64 / all_fraud as f64);
             RuleStats {
                 id,
                 mode,

@@ -1,5 +1,5 @@
 > Status: shipped in 0.1, matches src/event.rs
-> Last checked: 2026-10-20 (0.11.0: `reported_by`)
+> Last checked: 2026-12-28 (0.15.0: `payout.account_updated`)
 
 # The event model
 
@@ -197,7 +197,7 @@ openfraud learns which devices an account owns
 | Type | Meaning | Attrs read |
 |---|---|---|
 | `payment.method_added` | a card or other method was attached | `card_fingerprint`, `card_country`, `card_funding`, `cvc_check`, `address_check`, `billing_name_matches`, `billing_email` |
-| `payment.attempted` | a charge was tried | `card_fingerprint`, `amount` (minor units), `card_funding`, `card_country`, `cvc_check`, `address_check`, `risk_level` |
+| `payment.attempted` | a charge was tried | `card_fingerprint`, `amount` (minor units), `card_funding`, `card_country`, `cvc_check`, `address_check`, `three_d_secure`, `risk_level` |
 | `payment.succeeded` | a charge succeeded (for a marketplace: a sale, seller as tenant, buyer as actor) | the same as `payment.attempted`; `amount` is summed per store |
 | `payment.failed` | a charge was declined | the same as `payment.attempted` |
 | `payment.refunded` | a refund | `card_fingerprint`; `tenant_id` |
@@ -206,7 +206,8 @@ openfraud learns which devices an account owns
 | `payment.promo_redeemed` | a promo code was used | none (counted per cluster and per network; buyer `device`, `ip`) |
 
 `cvc_check` and `address_check` are `fail` when the check failed;
-`risk_level` is `highest` for the processor's top risk.
+`risk_level` is `highest` for the processor's top risk; `three_d_secure` is
+`authenticated` when the holder confirmed the payment with their bank.
 
 Payment events never keep a card number or a postal address. Before the
 event is stored, `holder_name`, `card_holder`, `card_number`, `pan`, `cvc`,
@@ -257,6 +258,7 @@ country.
 
 | Type | Meaning | Attrs read |
 |---|---|---|
+| `payout.account_updated` | the account a seller is paid on (a Stripe connected account, for example) opened or changed | `attrs.merchant_risk` (the processor's fraud rating: `normal`, `elevated`, `highest`, `unknown`), `attrs.owner_identities` (how many different people's names the owner's seller accounts carry, counted by you: send the number, never the names), `attrs.payout_destination`; `owner_id`, `tenant_id` |
 | `payout.destination_changed` | the bank account or wallet changed | `attrs.payout_destination` (hashed and linked) |
 | `payout.requested` | a seller asks to be paid (call `/v1/decide`) | `attrs.fulfilment_at` (Unix seconds, when orders are delivered); `tenant_id`, `actor_id` |
 | `payout.sent` | the payout went out | none |
