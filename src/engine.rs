@@ -47,6 +47,8 @@ pub struct Options {
     pub dry_run: bool,
     /// The time an event without `at` happened; the clock when absent.
     pub now: Option<u64>,
+    /// Keep and count the event without judging it ([`Event::observed`]).
+    pub observe: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -626,6 +628,9 @@ fn weight(event: &Event, spec: &CompiledCounter) -> u64 {
 
 /// Whether the counter's `when` lets the event count.
 fn counts(spec: &CompiledCounter, event: &Event, scope: &mut Option<Scope>) -> bool {
+    if spec.observed != event.observed {
+        return false;
+    }
     if !spec.events.is_empty() && !spec.events.contains(&event.kind) {
         return false;
     }
@@ -715,9 +720,9 @@ fn approvals(store: &Store, assembled: &Config, compiled: &Compiled) -> Result<H
     let stored: BTreeSet<(String, String)> = store.approvals()?.into_iter().collect();
     let mut out = HashMap::new();
     for wf in &compiled.workflows {
+        let exempt = !assembled.safety.require_replay || wf.origin == "core" || assembled.safety.act_at_once.contains(&wf.name);
         for rule in &wf.rules {
-            let ok =
-                !assembled.safety.require_replay || wf.origin == "core" || stored.contains(&(rule.id.clone(), rule.fingerprint.clone()));
+            let ok = exempt || stored.contains(&(rule.id.clone(), rule.fingerprint.clone()));
             out.insert(rule.id.clone(), ok);
         }
     }
@@ -932,6 +937,7 @@ impl Engine {
             (c.privacy.clone(), c.device.clone(), c.server.sandbox, c.email.mx_check)
         };
         let mut event = raw.normalize(&self.pseudo, &privacy, clock).map_err(ProcessError::Invalid)?;
+        event.observed = options.observe;
         if mx_check && let Some(domain) = event.email_domain.clone().filter(|d| d != "invalid") {
             event.email_reachable = self.takes_mail(&domain, event.at);
         }
@@ -1036,13 +1042,13 @@ impl Engine {
         }
         if let Some(previous) = inner.store.outcome_of(&event.id)? {
             // Only a retry of the same event gets its first answer: an id
-            // reused for another kind of event or another account would
-            // skip the rules and the counters, and read someone else's
-            // decision.
+            // reused for another kind of event or another account, or first
+            // sent to be observed, would skip the rules and the counters, and
+            // read someone else's decision.
             if inner
                 .store
                 .event_identity(&event.id)?
-                .is_some_and(|(kind, actor)| kind != event.kind || actor != event.actor)
+                .is_some_and(|(kind, actor, observed)| kind != event.kind || actor != event.actor || observed != event.observed)
             {
                 return Err(ProcessError::Invalid(
                     "the event id is already used by another event: send each event with its own id".into(),
@@ -1051,6 +1057,16 @@ impl Engine {
             let mut outcome: Outcome = serde_json::from_str(&previous).context("a stored outcome cannot be read")?;
             outcome.duplicate = true;
             outcome.dry_run = options.dry_run;
+            outcome.took_us = started.elapsed().as_micros() as u64;
+            return Ok(outcome);
+        }
+        if event.observed {
+            let mut outcome = unjudged(&event);
+            outcome.dry_run = options.dry_run;
+            if !options.dry_run {
+                let Inner { store, rt } = &mut *inner;
+                observe(store, rt, &event, &outcome)?;
+            }
             outcome.took_us = started.elapsed().as_micros() as u64;
             return Ok(outcome);
         }
@@ -1491,9 +1507,9 @@ impl Engine {
     /// anonymous flagged marker on its hashed identifiers.
     pub fn erase(&self, id: &str, by: &str) -> Result<u64> {
         let at = now();
-        let inner = lock(&self.inner);
-        let Inner { store, rt } = &*inner;
-        store.atomically(|store| {
+        let mut inner = lock(&self.inner);
+        let Inner { store, rt } = &mut *inner;
+        let erased = store.atomically(|store| {
             let state = store.subject(SubjectKind::Actor, id)?;
             let keep = rt.assembled.compliance.keep_fraud_flag_after_erasure
                 && state.as_ref().is_some_and(|s| s.label.as_deref() == Some("fraud"));
@@ -1511,7 +1527,17 @@ impl Engine {
             }
             store.audit(at, by, "erase", &marker, if keep { "fraud flag kept" } else { "" })?;
             Ok(n)
-        })
+        })?;
+        // What the counters hold in memory goes with the events they came from.
+        for ((spec, counter), baseline) in rt.compiled.counters.iter().zip(rt.counters.iter_mut()).zip(rt.baselines.iter_mut()) {
+            if spec.by == Key::Actor && spec.also.is_empty() {
+                counter.remove_key(id);
+                if let Some(b) = baseline {
+                    b.remove_key(id);
+                }
+            }
+        }
+        Ok(erased)
     }
 
     // ------------------------------------------------------- safety brake
@@ -2661,6 +2687,59 @@ fn evaluate(inner: &Inner, lists: &Lists, event: &Event) -> Result<(Outcome, Pla
 fn refused_by_limits_only(outcome: &Outcome) -> bool {
     let mut acted = outcome.rules.iter().filter(|r| r.mode == Mode::Act).peekable();
     acted.peek().is_some() && acted.all(|r| r.workflow == "status" && r.id.starts_with(LIMIT_RULE_PREFIX))
+}
+
+/// The answer for an observed event: allowed, with nothing fired.
+fn unjudged(event: &Event) -> Outcome {
+    Outcome {
+        event_id: event.id.clone(),
+        kind: event.kind.clone(),
+        at: event.at,
+        decision: Decision::Allow,
+        score: 0,
+        actions: Vec::new(),
+        actor: None,
+        tenant: None,
+        rules: Vec::new(),
+        errors: Vec::new(),
+        shadow_decision: Decision::Allow,
+        protected: false,
+        brake: false,
+        repeat: false,
+        workflows: Vec::new(),
+        case_id: None,
+        tenant_case_id: None,
+        statement_id: None,
+        hold_until: None,
+        snoozed: Vec::new(),
+        retry_after: None,
+        limits: BTreeMap::new(),
+        sandbox: false,
+        matched_actor: None,
+        signals: BTreeMap::new(),
+        scores: Scores::default(),
+        list_changes: Vec::new(),
+        stopped_by: None,
+        duplicate: false,
+        dry_run: false,
+        took_us: 0,
+    }
+}
+
+/// Keeps an observed event and counts it where a counter asks for it. The
+/// accounts, links, clusters, cases and webhooks are left as they are.
+fn observe(store: &Store, rt: &mut Runtime, event: &Event, outcome: &Outcome) -> Result<()> {
+    store.insert_event(event, &serde_json::to_string(outcome)?, &[])?;
+    let cluster = event.actor.as_deref().map(|a| store.cluster_root(a)).transpose()?.flatten();
+    add_to_counters(
+        &rt.compiled.counters,
+        &mut rt.counters,
+        &mut rt.baselines,
+        event,
+        cluster.as_deref(),
+        &[],
+    );
+    Ok(())
 }
 
 /// Everything after the decision, inside one transaction.

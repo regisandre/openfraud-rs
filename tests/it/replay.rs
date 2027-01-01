@@ -48,8 +48,8 @@ fn a_candidate_rule_is_measured_on_history_and_labels() {
             .process(
                 raw,
                 Options {
-                    dry_run: false,
                     now: Some(2_000),
+                    ..Options::default()
                 },
             )
             .unwrap();

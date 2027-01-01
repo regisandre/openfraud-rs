@@ -297,6 +297,10 @@ pub struct Safety {
     /// `[overrides.<id>] mode = "shadow"` keeps a rule in shadow. Set to
     /// false to keep the promotion manual (Rules page of the admin interface).
     pub auto_promote: bool,
+    /// Workflows of the configuration whose rules act without a replay. Each
+    /// must stop at `hold` (`max_decision`) and only decide: no action, trust
+    /// level or status of its own.
+    pub act_at_once: Vec<String>,
     /// The brake: when automatic restrictions in the last hour pass this
     /// number, or `baseline_multiple` times the average hour of the last 7
     /// days (and at least `min_per_hour`), every restriction becomes a review
@@ -312,6 +316,7 @@ impl Default for Safety {
             require_replay: true,
             replay_days: 30,
             auto_promote: true,
+            act_at_once: Vec::new(),
             max_auto_per_hour: 100,
             baseline_multiple: 5.0,
             min_per_hour: 10,
@@ -575,6 +580,10 @@ pub struct CounterSpec {
     /// Count only the events for which this condition on `event` is true.
     #[serde(default)]
     pub when: Option<String>,
+    /// Count the observed events (`X-Openfraud-Observe`), and only those. Any
+    /// other counter leaves them out.
+    #[serde(default)]
+    pub observed: bool,
     #[serde(default)]
     pub description: String,
 }
@@ -1058,6 +1067,7 @@ pub struct CompiledCounter {
     pub distinct: Option<Key>,
     pub sum: Option<Key>,
     pub when: Option<Expr>,
+    pub observed: bool,
     pub window: u64,
 }
 
@@ -1278,7 +1288,7 @@ impl Config {
             .iter()
             .map(|(name, c)| {
                 if detailed {
-                    json!({"name": name, "events": c.events, "by": c.by, "distinct": c.distinct, "sum": c.sum, "window": c.window, "description": c.description})
+                    json!({"name": name, "events": c.events, "by": c.by, "distinct": c.distinct, "sum": c.sum, "window": c.window, "observed": c.observed, "description": c.description})
                 } else {
                     json!({"name": name, "events": c.events, "by": c.by, "distinct": c.distinct, "window": c.window})
                 }
@@ -1456,6 +1466,37 @@ impl Config {
     pub fn compile(&self) -> std::result::Result<Compiled, Vec<String>> {
         let full = self.assemble()?;
         full.compile_assembled()
+    }
+
+    /// Why the workflow `name` may not act without a replay. Nobody looked at
+    /// what its rules would have done, so all it may do is ask for more proof
+    /// or hold an action, which a person or the next event undoes.
+    fn act_at_once_problems(&self, name: &str) -> Vec<String> {
+        let here = format!("safety: act_at_once: the workflow `{name}`");
+        let Some(spec) = self.workflows.get(name) else {
+            return vec![format!("{here} does not exist")];
+        };
+        let mut problems = Vec::new();
+        if spec.max_decision.is_none_or(|cap| cap > Decision::Hold) {
+            problems.push(format!("{here} needs `max_decision = \"hold\"` or a milder one"));
+        }
+        let outcomes = [
+            &spec.on_step_up,
+            &spec.on_review,
+            &spec.on_hold,
+            &spec.on_block,
+            &spec.on_quarantine,
+        ];
+        if outcomes.iter().any(|o| !o.actions.is_empty()) || spec.rules.iter().any(|r| !r.actions.is_empty()) {
+            problems.push(format!("{here} only decides: it takes no `actions`"));
+        }
+        if outcomes.iter().any(|o| o.status.is_some()) {
+            problems.push(format!("{here} only decides: it sets no `status`"));
+        }
+        if spec.rules.iter().any(|r| r.trust.is_some() || r.stop) {
+            problems.push(format!("{here} only decides: its rules set no `trust` and no `stop`"));
+        }
+        problems
     }
 
     fn compile_assembled(&self) -> std::result::Result<Compiled, Vec<String>> {
@@ -1643,6 +1684,7 @@ impl Config {
                     distinct,
                     sum,
                     when,
+                    observed: spec.observed,
                     window,
                 });
             }
@@ -1659,6 +1701,9 @@ impl Config {
             let counter_known = self.counters.get(&spec.counter).is_some_and(|c| c.enabled);
             let counter_off = self.counters.get(&spec.counter).is_some_and(|c| !c.enabled);
             limits.extend(crate::limits::compile(name, spec, counter_known, counter_off, &mut problems));
+        }
+        for name in &self.safety.act_at_once {
+            problems.extend(self.act_at_once_problems(name));
         }
         let mut rule_ids = BTreeSet::new();
         let mut workflows = Vec::new();

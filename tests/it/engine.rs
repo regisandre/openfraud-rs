@@ -7,6 +7,7 @@
 use openfraud::config::{Config, Decision, Mode, Status};
 use openfraud::engine::{Engine, Label, Options, Outcome};
 use openfraud::event::RawEvent;
+use openfraud::store::SubjectKind;
 use serde_json::{Value, json};
 use std::path::Path;
 
@@ -200,6 +201,151 @@ fn an_event_id_only_repeats_the_event_that_first_used_it() {
 "
         )
     );
+}
+
+const OBSERVING: &str = r#"
+[counters.rejected_per_actor_7d]
+events = ["content.moderated"]
+by = "actor"
+window = "7d"
+observed = true
+when = 'event.attrs.verdict == "reject" && event.at >= CUTOFF'
+
+[counters.moderated_per_actor_7d]
+events = ["content.moderated"]
+by = "actor"
+window = "7d"
+
+[workflows.conduct]
+events = ["*"]
+
+[[workflows.conduct.rules]]
+id = "any_moderation"
+when = 'event.type == "content.moderated"'
+decision = "quarantine"
+reason = "Would quarantine for any moderated content"
+
+[[workflows.conduct.rules]]
+id = "rejected_twice"
+when = "counters.rejected_per_actor_7d >= 2"
+decision = "review"
+reason = "Two rejected contents in a week"
+
+[[workflows.conduct.rules]]
+id = "moderated_once"
+when = 'event.type != "content.moderated" && counters.moderated_per_actor_7d >= 1'
+decision = "block"
+reason = "An ordinary counter that saw an event"
+
+[safety]
+require_replay = false
+"#;
+
+fn observe(engine: &Engine, id: &str, actor: &str, verdict: &str, at: u64) -> Outcome {
+    let raw = ev(json!({"id": id, "type": "content.moderated", "actor_id": actor, "at": at, "attrs": {"verdict": verdict}}));
+    engine
+        .process(
+            raw,
+            Options {
+                observe: true,
+                ..Options::default()
+            },
+        )
+        .unwrap()
+}
+
+#[test]
+fn an_observed_event_is_kept_and_counted_apart_but_never_judged() {
+    // The counters come back from the events of the last week: real times.
+    let t = openfraud::event::now() - 1_000;
+    let text = OBSERVING.replace("CUTOFF", &(t - 100).to_string());
+    let e = engine_with(&text);
+    // (case, actor, observed events as (id, verdict, at), what a later login gets)
+    let cases: Vec<(&str, &str, Vec<(&str, &str, u64)>, Decision)> = vec![
+        (
+            "two rejects",
+            "u1",
+            vec![("a", "reject", t), ("b", "reject", t + 1)],
+            Decision::Review,
+        ),
+        (
+            "one reject sent twice",
+            "u2",
+            vec![("c", "reject", t), ("c", "reject", t)],
+            Decision::Allow,
+        ),
+        (
+            "verdicts the counter does not ask for",
+            "u3",
+            vec![("d", "review", t), ("e", "allow", t), ("f", "reject", t)],
+            Decision::Allow,
+        ),
+        (
+            "a reject before the counter's own cutoff",
+            "u4",
+            vec![("g", "reject", t - 200), ("h", "reject", t)],
+            Decision::Allow,
+        ),
+    ];
+    let mut failures = Vec::new();
+    for (_, actor, events, _) in &cases {
+        for (id, verdict, at) in events {
+            let out = observe(&e, id, actor, verdict, *at);
+            if out.decision != Decision::Allow || !out.rules.is_empty() || out.case_id.is_some() || !out.actions.is_empty() {
+                failures.push(format!("{actor} {id}: an observed event was judged: {out:?}"));
+            }
+        }
+        if e.subject(SubjectKind::Actor, actor).unwrap().is_some() {
+            failures.push(format!("{actor}: an observed event made an account"));
+        }
+    }
+    // The counters come back from the stored events.
+    e.reload(Config::parse(&text, Path::new(".")).unwrap()).unwrap();
+    for (case, actor, events, want) in &cases {
+        let out = send(&e, json!({"type": "session.login", "actor_id": actor, "at": t + 10}));
+        if out.decision != *want {
+            failures.push(format!("{case}: {:?}, want {want:?}", out.decision));
+        }
+        let distinct = events.iter().map(|(id, ..)| id).collect::<std::collections::BTreeSet<_>>().len();
+        let kept = e.export(actor).unwrap()["events"].as_array().unwrap().len();
+        if kept != distinct + 1 {
+            failures.push(format!("{case}: {kept} events exported, want {}", distinct + 1));
+        }
+    }
+    // The application's own events of that type are judged, and never count as observed.
+    for i in 0..2 {
+        let out = send(
+            &e,
+            json!({"type": "content.moderated", "actor_id": "own", "at": t + 20 + i, "attrs": {"verdict": "reject"}}),
+        );
+        if out.decision != Decision::Quarantine || out.rules.iter().any(|r| r.id == "rejected_twice") {
+            failures.push(format!("the application's own event: {out:?}"));
+        }
+    }
+    // An id belongs to one or the other: observing it first would skip the rules for the event that reuses it.
+    for (case, id, observed_first) in [("observed, then sent", "r1", true), ("sent, then observed", "r2", false)] {
+        let results: Vec<bool> = [observed_first, !observed_first]
+            .into_iter()
+            .map(|observe| {
+                let raw = json!({"id": id, "type": "content.moderated", "actor_id": "reuse", "at": t, "attrs": {"verdict": "reject"}});
+                let options = Options {
+                    observe,
+                    ..Options::default()
+                };
+                e.process(serde_json::from_value(raw).unwrap(), options).is_ok()
+            })
+            .collect();
+        if results != [true, false] {
+            failures.push(format!("{case}: accepted {results:?}, want the second refused"));
+        }
+    }
+    // Erasing an account forgets what was counted for it.
+    e.erase("u1", "admin").unwrap();
+    let after = send(&e, json!({"type": "session.login", "actor_id": "u1", "at": t + 30})).decision;
+    if after != Decision::Allow {
+        failures.push(format!("after an erasure: {after:?}"));
+    }
+    assert!(failures.is_empty(), "{failures:#?}");
 }
 
 #[test]

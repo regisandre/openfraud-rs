@@ -88,7 +88,7 @@ pub fn replay(source: &Engine, mut candidate: Config, since: u64) -> Result<Repl
         report.to = Some(report.to.map_or(event.at, |t| t.max(event.at)));
         let (id, kind) = (event.id.clone(), event.kind.clone());
         let after = fresh
-            .process_event(event, Options { dry_run: false, now: None })
+            .process_event(event, Options::default())
             .map_err(|e| anyhow::anyhow!("event {id}: {e}"))?;
         report.events += 1;
         *report.before.entry(before.decision).or_default() += 1;

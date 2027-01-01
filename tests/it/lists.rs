@@ -459,7 +459,14 @@ fn a_rule_puts_what_it_saw_on_a_list_and_later_events_match_it() {
         failures.push(format!("each new item is announced: {created:?}"));
     }
     let dry: RawEvent = serde_json::from_value(login("u7", "d7", "192.0.2.7", 7_000, json!({"verified": true}))).unwrap();
-    e.process(dry, Options { dry_run: true, now: None }).unwrap();
+    e.process(
+        dry,
+        Options {
+            dry_run: true,
+            ..Options::default()
+        },
+    )
+    .unwrap();
     if e.list_entries("trusted_pairs", true).unwrap().iter().any(|i| i.value == "u7") {
         failures.push("a dry run changes no list".into());
     }

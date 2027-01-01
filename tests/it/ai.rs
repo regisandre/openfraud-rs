@@ -70,8 +70,8 @@ fn a_case_summary_treats_what_users_wrote_as_data() {
         .process(
             raw,
             Options {
-                dry_run: false,
                 now: Some(1_000),
+                ..Options::default()
             },
         )
         .unwrap();

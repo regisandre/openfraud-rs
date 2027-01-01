@@ -572,6 +572,27 @@ async fn an_events_key_sends_events_and_nothing_else() {
             failures.push(format!("{case}: {value}"));
         }
     }
+    // Observed events feed counters that rules act on: a full key only.
+    let moderated = |id: &str| format!(r#"{{"id":"{id}","type":"account.created","actor_id":"{id}","ip":"192.0.2.66"}}"#).into_bytes();
+    let list = br#"{"items":["192.0.2.66/32"]}"#.to_vec();
+    call(&api, "POST", "/v1/lists/blocked_ips/items", Some(KEY), json_ct, list).await;
+    for (case, key, id, header, want, decision) in [
+        ("an events key observes", events_key.as_str(), "obs_1", "true", 403, Value::Null),
+        ("a full key observes", KEY, "obs_2", "true", 200, json!("allow")),
+        ("a full key does not observe", KEY, "obs_3", "false", 200, json!("quarantine")),
+        ("a header that is neither", KEY, "obs_4", "yes", 400, Value::Null),
+    ] {
+        let headers = [("x-openfraud-observe", header)];
+        let (got, value) = call_with(&api, "POST", "/v1/events", Some(key), json_ct, &headers, moderated(id)).await;
+        if (got, &value["decision"]) != (want, &decision) {
+            failures.push(format!("{case}: {got} {value}"));
+        }
+        let batch = [br#"{"events":["#.to_vec(), moderated(&format!("b{id}")), b"]}".to_vec()].concat();
+        let (got, value) = call_with(&api, "POST", "/v1/events/batch", Some(key), json_ct, &headers, batch).await;
+        if (got, &value["results"][0]["decision"]) != (want, &decision) {
+            failures.push(format!("{case}, in a batch: {got} {value}"));
+        }
+    }
     // Which account an address belongs to is account data: an events key
     // never learns it from an answer, a full key does.
     let signup = br#"{"type":"account.created","actor_id":"owner_1","email":"owner@example.com"}"#.to_vec();

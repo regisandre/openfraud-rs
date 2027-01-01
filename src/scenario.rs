@@ -273,8 +273,8 @@ pub fn run_scenario(mut config: Config, text: &str) -> Result<Report> {
             .process(
                 line.event,
                 Options {
-                    dry_run: false,
                     now: Some(clock),
+                    ..Options::default()
                 },
             )
             .map_err(|e| anyhow!("line {}: {e}", n + 1))?;

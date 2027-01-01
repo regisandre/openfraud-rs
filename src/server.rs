@@ -244,12 +244,38 @@ async fn blocking<T: Send + 'static>(f: impl FnOnce() -> T + Send + 'static) -> 
     tokio::task::spawn_blocking(f).await.map_err(ApiError::internal)
 }
 
+/// Whether the sender asks for its events to be kept without being judged:
+/// `X-Openfraud-Observe: true`. For a full key only, since a rule may act on
+/// what it counted, and a header rather than a field of the event, so that a
+/// proxy in front of the API keeps it for itself.
+fn observing(headers: &HeaderMap, scope: Option<Scope>) -> Result<bool, ApiError> {
+    match headers.get("x-openfraud-observe").map(|v| v.to_str().unwrap_or("").trim()) {
+        None | Some("false") => Ok(false),
+        Some("true") if scope == Some(Scope::Events) => Err(ApiError::new(
+            StatusCode::FORBIDDEN,
+            "forbidden",
+            "this API key may only send events to be judged: observed events need a full key",
+        )),
+        Some("true") => Ok(true),
+        Some(_) => Err(ApiError::bad_request("the X-Openfraud-Observe header is `true` or `false`")),
+    }
+}
+
 /// Runs one event through the engine on the blocking pool.
-async fn process_event(app: &App, raw: RawEvent, dry_run: bool) -> Result<Outcome, ApiError> {
+async fn process_event(app: &App, raw: RawEvent, dry_run: bool, observe: bool) -> Result<Outcome, ApiError> {
     let engine = app.engine.clone();
-    blocking(move || engine.process(raw, Options { dry_run, now: None }))
-        .await?
-        .map_err(process_error)
+    blocking(move || {
+        engine.process(
+            raw,
+            Options {
+                dry_run,
+                now: None,
+                observe,
+            },
+        )
+    })
+    .await?
+    .map_err(process_error)
 }
 
 // ------------------------------------------------------------------ routes
@@ -519,7 +545,7 @@ async fn post_decide(
         }
         raw.id = Some(key.to_owned());
     }
-    let outcome = process_event(&app, raw, q.dry_run).await?;
+    let outcome = process_event(&app, raw, q.dry_run, false).await?;
     let mut view = decide_view(&outcome);
     // Which account an address belongs to is account data, for full keys only.
     if scope.is_some_and(|s| s.0 == Scope::Events) {
@@ -528,8 +554,15 @@ async fn post_decide(
     Ok(Json(view))
 }
 
-async fn post_event(Extract(app): Extract<Shared>, Query(q): Query<EventQuery>, JsonIn(raw): JsonIn<RawEvent>) -> Answer {
-    let outcome = process_event(&app, raw, q.dry_run).await?;
+async fn post_event(
+    Extract(app): Extract<Shared>,
+    Query(q): Query<EventQuery>,
+    scope: Option<axum::Extension<Scope>>,
+    headers: HeaderMap,
+    JsonIn(raw): JsonIn<RawEvent>,
+) -> Answer {
+    let observe = observing(&headers, scope.map(|s| s.0))?;
+    let outcome = process_event(&app, raw, q.dry_run, observe).await?;
     Ok(Json(
         json!({"event_id": outcome.event_id, "accepted": true, "duplicate": outcome.duplicate, "decision": outcome.decision}),
     ))
@@ -541,7 +574,14 @@ struct Batch {
     events: Vec<Value>,
 }
 
-async fn post_batch(Extract(app): Extract<Shared>, Query(q): Query<EventQuery>, JsonIn(batch): JsonIn<Batch>) -> Answer {
+async fn post_batch(
+    Extract(app): Extract<Shared>,
+    Query(q): Query<EventQuery>,
+    scope: Option<axum::Extension<Scope>>,
+    headers: HeaderMap,
+    JsonIn(batch): JsonIn<Batch>,
+) -> Answer {
+    let observe = observing(&headers, scope.map(|s| s.0))?;
     if batch.events.len() > MAX_BATCH {
         return Err(ApiError::bad_request(format!("a batch holds at most {MAX_BATCH} events")));
     }
@@ -560,6 +600,7 @@ async fn post_batch(Extract(app): Extract<Shared>, Query(q): Query<EventQuery>, 
                                 Options {
                                     dry_run: q.dry_run,
                                     now: None,
+                                    observe,
                                 },
                             )
                             .map_err(|e| e.to_string())
@@ -1155,7 +1196,7 @@ struct TestBody {
 
 /// The playground: decides an event without storing anything.
 async fn admin_test(Extract(app): Extract<Shared>, JsonIn(b): JsonIn<TestBody>) -> Answer {
-    let outcome = process_event(&app, b.event, true).await?;
+    let outcome = process_event(&app, b.event, true, false).await?;
     let mut view = serde_json::to_value(&outcome).map_err(ApiError::internal)?;
     view["answer"] = decide_view(&outcome);
     Ok(Json(view))

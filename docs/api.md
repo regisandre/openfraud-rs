@@ -1,5 +1,5 @@
 > Status: shipped in 0.1, matches src/server.rs
-> Last checked: 2026-10-29
+> Last checked: 2027-01-01 (0.16.0: observed events, `act_at_once`)
 
 # HTTP API
 
@@ -198,6 +198,32 @@ A batch holds at most 100 events: `{"events": [...]}`. The answer is
 `{"event_id": ..., "accepted": true, "duplicate": false, "decision": ...}` or
 `{"accepted": false, "error": "..."}`. A bad event does not stop the others.
 `Idempotency-Key` is not read here; use the event `id`.
+
+### Observed events
+
+With the header `X-Openfraud-Observe: true`, both routes keep the events without
+judging them: no rule runs, no case opens, no webhook goes out, and the account
+(its age, status, trust and links) stays as it was. The answer is always
+`"decision": "allow"`. An observed event is stored, exported, erased and expired
+like any other, its `id` counts once, and it reaches only the counters with
+`observed = true` ([rules.md](rules.md#counters-countersname)).
+
+Use it for what another service concluded about an account, which should weigh on
+the account's next decision but is not an action to decide on: a moderation
+verdict on its content, a support note, an imported history.
+
+```toml
+[counters.rejected_content_7d]
+events = ["content.moderated"]
+by = "actor"
+window = "7d"
+observed = true
+when = 'event.attrs.verdict == "reject"'
+```
+
+The header needs a full key: an `events` key gets a 403. It is a header and not a
+field of the event so that a proxy in front of this API, which passes on the
+headers it knows, can keep it for itself. `/v1/decide` does not read it.
 
 ## Actions (webhooks)
 

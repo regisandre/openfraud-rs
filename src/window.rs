@@ -347,6 +347,11 @@ impl Counter {
         }
     }
 
+    /// Forgets everything kept for `key`.
+    pub fn remove_key(&mut self, key: &str) {
+        self.keys.remove(key);
+    }
+
     pub fn keys(&self) -> usize {
         self.keys.len()
     }

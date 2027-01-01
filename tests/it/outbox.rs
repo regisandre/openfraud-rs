@@ -88,8 +88,8 @@ fn block_event(e: &Engine, now: u64) {
     e.process(
         raw,
         Options {
-            dry_run: false,
             now: Some(now),
+            ..Options::default()
         },
     )
     .unwrap();
@@ -192,8 +192,8 @@ reason = "Always"
     e.process(
         raw,
         Options {
-            dry_run: false,
             now: Some(100),
+            ..Options::default()
         },
     )
     .unwrap();

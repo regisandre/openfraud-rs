@@ -344,6 +344,41 @@ window = \"1h\"
             "cluster",
         ),
         (
+            "a workflow that acts at once, capped at hold",
+            "[workflows.w]\nevents = [\"account.created\"]\nmax_decision = \"hold\"\n[[workflows.w.rules]]\nid = \"r\"\nwhen = \"true\"\nscore = 1\nreason = \"x\"\n[safety]\nact_at_once = [\"w\"]\n",
+            "",
+        ),
+        (
+            "a workflow that acts at once without a cap",
+            "[workflows.w]\nevents = [\"account.created\"]\n\n[[workflows.w.rules]]\nid = \"r\"\nwhen = \"true\"\nscore = 1\nreason = \"x\"\n[safety]\nact_at_once = [\"w\"]\n",
+            "max_decision",
+        ),
+        (
+            "a workflow that acts at once capped above hold",
+            "[workflows.w]\nevents = [\"account.created\"]\nmax_decision = \"block\"\n[[workflows.w.rules]]\nid = \"r\"\nwhen = \"true\"\nscore = 1\nreason = \"x\"\n[safety]\nact_at_once = [\"w\"]\n",
+            "max_decision",
+        ),
+        (
+            "a workflow that acts at once and asks for an action",
+            "[workflows.w]\nevents = [\"account.created\"]\nmax_decision = \"hold\"\n[[workflows.w.rules]]\nid = \"r\"\nwhen = \"true\"\nscore = 1\nreason = \"x\"\nactions = [\"quarantine\"]\n[safety]\nact_at_once = [\"w\"]\n",
+            "actions",
+        ),
+        (
+            "a workflow that acts at once and moves trust",
+            "[workflows.w]\nevents = [\"account.created\"]\nmax_decision = \"hold\"\n[[workflows.w.rules]]\nid = \"r\"\nwhen = \"true\"\nscore = 1\nreason = \"x\"\ntrust = 3\n[safety]\nact_at_once = [\"w\"]\n",
+            "trust",
+        ),
+        (
+            "a workflow that acts at once and sets a status",
+            "[workflows.w]\nevents = [\"account.created\"]\nmax_decision = \"hold\"\non_hold = { status = \"quarantined\" }\n[[workflows.w.rules]]\nid = \"r\"\nwhen = \"true\"\nscore = 1\nreason = \"x\"\n[safety]\nact_at_once = [\"w\"]\n",
+            "status",
+        ),
+        (
+            "a workflow that acts at once but does not exist",
+            "[safety]\nact_at_once = [\"nope\"]\n",
+            "nope",
+        ),
+        (
             "a webhook that is not http",
             "[webhooks]\nurl = \"ftp://example.com/hook\"\n",
             "http",
