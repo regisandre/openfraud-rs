@@ -353,7 +353,14 @@ fn a_device_token_is_fresh_once_and_consistent_with_the_request() {
     // A dry run does not spend the token.
     let once = script_token("99999999999999999999999999999999", 4_000, "Europe/Brussels", "Win32", false, false);
     let dry: RawEvent = serde_json::from_value(login("u5", "session.login", 4_001, Some(once.clone()), WINDOWS, "BE")).unwrap();
-    e.process(dry, Options { dry_run: true, now: None }).unwrap();
+    e.process(
+        dry,
+        Options {
+            dry_run: true,
+            ..Options::default()
+        },
+    )
+    .unwrap();
     if send(&e, login("u5", "session.login", 4_002, Some(once), WINDOWS, "BE"))
         .signals
         .contains_key("replayed_device_data")

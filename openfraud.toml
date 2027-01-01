@@ -84,6 +84,9 @@ replay_days = 30
 # unchanged acts by itself. false: a person promotes each rule (admin
 # interface, Rules). Rules of your own and the core's are always promoted by a person.
 auto_promote = true
+# Workflows of this file that act without a replay: each needs `max_decision`
+# at hold or milder, and no actions, status or trust of its own.
+act_at_once = []
 max_auto_per_hour = 100
 baseline_multiple = 5.0
 min_per_hour = 10

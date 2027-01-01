@@ -85,6 +85,20 @@ fn a_rule_acts_only_once_its_replay_is_approved() {
 }
 
 #[test]
+fn a_workflow_named_to_act_at_once_needs_no_replay_and_stops_at_its_cap() {
+    let capped = RULES.replace(
+        "events = [\"payout.requested\"]",
+        "events = [\"payout.requested\"]\nmax_decision = \"step_up\"",
+    );
+    let e = engine(&format!("{capped}\n[safety]\nact_at_once = [\"payouts\"]\n"));
+    let out = payout(&e, "p1", 1_000);
+    assert_eq!((out.decision, out.case_id), (Decision::StepUp, None), "{out:?}");
+    // Taken off the list, it waits again.
+    e.reload(Config::parse(&capped, Path::new(".")).unwrap()).unwrap();
+    assert_eq!(payout(&e, "p2", 1_001).decision, Decision::Allow);
+}
+
+#[test]
 fn blocks_of_an_account_already_quarantined_do_not_feed_the_brake() {
     let text = format!("[safety]\nrequire_replay = false\nmax_auto_per_hour = 2\n{RULES}");
     let e = engine(&text);

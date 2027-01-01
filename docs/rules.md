@@ -1,5 +1,5 @@
 > Status: shipped in 0.1, matches src/config.rs, src/expr.rs, src/decision.rs and src/scenario.rs
-> Last checked: 2026-10-29 (0.10.0: list actions, pair lists, `stop`, families and signals, aggregate counters, baselines)
+> Last checked: 2027-01-01 (0.16.0: observed events, `act_at_once`)
 
 # Writing workflows and rules
 
@@ -207,6 +207,7 @@ counts.
 | `agg` | `avg`, `min`, `max` or `last` of the attribute `of`, instead of a count: the average amount of an account's payments over a day. Rounded to a whole number; only events that carry the attribute count. Not with `distinct` or `sum` |
 | `of` | the attribute an aggregate reads (`attrs.amount`) |
 | `baseline` | a span longer than the window (`7d`) over which the counter learns its usual value per window: rules read it as `baselines.<name>`, a whole number rounded up. `counters.x > 5 * baselines.x` is a burst against the account's own habit |
+| `observed` | `true`: counts the observed events ([api.md](api.md#observed-events)) and nothing else. Every other counter leaves them out |
 | `enabled` | `false`: the counter is not kept, and a rule that reads it is refused (a counter switched off never silently stops a rule) |
 | `description` | free text |
 

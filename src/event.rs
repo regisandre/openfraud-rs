@@ -407,6 +407,10 @@ pub struct Event {
     /// `server` or `client`; rules read it as `event.reported_by`.
     #[serde(default)]
     pub reported_by: Source,
+    /// Sent to be observed: kept, exported and erased like any event, and
+    /// counted by the counters with `observed = true` alone. No rule judges it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub observed: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub actor: Option<String>,
     /// The account's creation date claimed by the application, never after `at`.
@@ -688,6 +692,7 @@ impl RawEvent {
             kind,
             at,
             reported_by,
+            observed: false,
             actor: self.actor_id.filter(|_| trusted),
             actor_created_at: actor_created_at.filter(|_| trusted),
             tenant: self.tenant_id.filter(|_| trusted),

@@ -114,8 +114,8 @@ fn main() {
             .process(
                 raw,
                 Options {
-                    dry_run: false,
                     now: Some(at),
+                    ..Options::default()
                 },
             )
             .unwrap();

@@ -1,5 +1,5 @@
 > Status: shipped in 0.1, matches src/engine.rs, src/replay.rs, src/admin.rs and src/config.rs
-> Last checked: 2026-10-29
+> Last checked: 2027-01-01 (0.16.0: observed events, `act_at_once`)
 
 # Safety: shadow mode, approvals and the brake
 
@@ -34,7 +34,7 @@ auto_promote = true     # default
 With `require_replay` on, a rule whose mode is `act` still runs as **shadow**
 (flagged `pending_approval: true` in the answer) until it is approved. This
 covers rules of packs and rules you wrote yourself. Rules of the core are
-exempt. Set `require_replay = false` only for a test setup.
+exempt, and so are the workflows named in `act_at_once` (below). Set `require_replay = false` only for a test setup.
 
 Two things approve a rule:
 
@@ -52,6 +52,25 @@ Two things approve a rule:
   3) stays on.
 - **A person's promotion,** below. It is the only way for the rules above, and
   for every rule when `auto_promote = false`.
+
+### Workflows that act at once
+
+```toml
+[safety]
+act_at_once = ["content_history"]
+
+[workflows.content_history]
+events = ["*"]
+step_up_at = 40
+max_decision = "step_up"
+```
+
+A workflow of your configuration named in `act_at_once` needs no replay. Nobody
+looked at what its rules would have done, so it may only ask for more proof or
+pause an action: it must set `max_decision` to `hold` or a milder decision, and
+neither it nor its rules may set `actions`, `status`, `trust` or `stop`. The
+configuration is refused otherwise. It suits a rule on a fact you already trust,
+such as a counter of observed events ([api.md](api.md#observed-events)).
 
 ### What an approval is tied to: the fingerprint
 
