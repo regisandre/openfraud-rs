@@ -244,7 +244,6 @@ async fn blocking<T: Send + 'static>(f: impl FnOnce() -> T + Send + 'static) -> 
     tokio::task::spawn_blocking(f).await.map_err(ApiError::internal)
 }
 
-/// Runs one event through the engine on the blocking pool.
 /// Whether the sender asks for its events to be kept without being judged:
 /// `X-Openfraud-Observe: true`. For a full key only, since a rule may act on
 /// what it counted, and a header rather than a field of the event, so that a
@@ -262,6 +261,7 @@ fn observing(headers: &HeaderMap, scope: Option<Scope>) -> Result<bool, ApiError
     }
 }
 
+/// Runs one event through the engine on the blocking pool.
 async fn process_event(app: &App, raw: RawEvent, dry_run: bool, observe: bool) -> Result<Outcome, ApiError> {
     let engine = app.engine.clone();
     blocking(move || {
