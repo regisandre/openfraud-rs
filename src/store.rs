@@ -674,11 +674,11 @@ impl Store {
     }
 
     /// The kind and the account of a stored event: what a retry must match.
-    pub fn event_identity(&self, event_id: &str) -> Result<Option<(String, Option<String>)>> {
+    pub fn event_identity(&self, event_id: &str) -> Result<Option<(String, Option<String>, bool)>> {
         Ok(self
             .conn
-            .prepare_cached("SELECT type, actor FROM events WHERE id = ?1")?
-            .query_row([event_id], |r| Ok((r.get(0)?, r.get(1)?)))
+            .prepare_cached("SELECT type, actor, coalesce(json_extract(body, '$.observed'), 0) FROM events WHERE id = ?1")?
+            .query_row([event_id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
             .optional()?)
     }
 

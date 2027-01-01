@@ -1042,13 +1042,13 @@ impl Engine {
         }
         if let Some(previous) = inner.store.outcome_of(&event.id)? {
             // Only a retry of the same event gets its first answer: an id
-            // reused for another kind of event or another account would
-            // skip the rules and the counters, and read someone else's
-            // decision.
+            // reused for another kind of event or another account, or first
+            // sent to be observed, would skip the rules and the counters, and
+            // read someone else's decision.
             if inner
                 .store
                 .event_identity(&event.id)?
-                .is_some_and(|(kind, actor)| kind != event.kind || actor != event.actor)
+                .is_some_and(|(kind, actor, observed)| kind != event.kind || actor != event.actor || observed != event.observed)
             {
                 return Err(ProcessError::Invalid(
                     "the event id is already used by another event: send each event with its own id".into(),

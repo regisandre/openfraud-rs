@@ -322,6 +322,23 @@ fn an_observed_event_is_kept_and_counted_apart_but_never_judged() {
             failures.push(format!("the application's own event: {out:?}"));
         }
     }
+    // An id belongs to one or the other: observing it first would skip the rules for the event that reuses it.
+    for (case, id, observed_first) in [("observed, then sent", "r1", true), ("sent, then observed", "r2", false)] {
+        let results: Vec<bool> = [observed_first, !observed_first]
+            .into_iter()
+            .map(|observe| {
+                let raw = json!({"id": id, "type": "content.moderated", "actor_id": "reuse", "at": t, "attrs": {"verdict": "reject"}});
+                let options = Options {
+                    observe,
+                    ..Options::default()
+                };
+                e.process(serde_json::from_value(raw).unwrap(), options).is_ok()
+            })
+            .collect();
+        if results != [true, false] {
+            failures.push(format!("{case}: accepted {results:?}, want the second refused"));
+        }
+    }
     // Erasing an account forgets what was counted for it.
     e.erase("u1", "admin").unwrap();
     let after = send(&e, json!({"type": "session.login", "actor_id": "u1", "at": t + 30})).decision;

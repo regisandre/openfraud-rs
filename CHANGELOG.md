@@ -8,7 +8,8 @@
 - **Observed events**: `POST /v1/events` and `/v1/events/batch` with the header
   `X-Openfraud-Observe: true` keep an event without judging it. No rule runs, no
   case opens, no webhook goes out and no account changes, yet the event is
-  exported, erased and expires like the others. For what another service
+  exported, erased and expires like the others. An id first sent to be observed
+  cannot be sent again to be judged, nor the other way round. For what another service
   concluded about an account (a content moderation verdict, a support note), or
   a history imported without acting on it. A full key only.
 - **Counters over observed events**: `[counters.<name>] observed = true` counts
